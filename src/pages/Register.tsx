@@ -3,7 +3,7 @@ import { CheckCircle2, Download, Mail, MessageSquare, XCircle } from 'lucide-rea
 import { supabase, errorText } from '../lib/supabase'
 import { useOrganisations } from '../lib/data'
 import { parseCsv, downloadCsv, type CsvRow } from '../lib/csv'
-import { sendInvitations, type InviteResult } from '../lib/invite'
+import { inviteMany, type InviteResult } from '../lib/invite'
 import { EVENTS } from '../lib/types'
 import { fmtDate } from '../lib/format'
 import { Alert, Badge, Button, Card, CardHeader, Field, IdChip, Input, PageHeader, Select, Table, cx } from '../components/ui'
@@ -38,6 +38,10 @@ export default function Register() {
   const [inviting, setInviting] = useState(false)
   const [inviteError, setInviteError] = useState('')
   const [batches, setBatches] = useState<Batch[]>([])
+  // A school or club can send one list for all its athletes: these fill in empty school_code / club_code cells.
+  const [fileSchool, setFileSchool] = useState('')
+  const [fileClub, setFileClub] = useState('')
+  const [autoInvite, setAutoInvite] = useState(true)
 
   const loadBatches = async () => {
     const { data } = await supabase.from('import_batches').select('*').eq('kind', 'athletes').order('created_at', { ascending: false }).limit(6)
@@ -50,7 +54,8 @@ export default function Register() {
   // Client-side check, so the officer sees problems before anything is saved.
   const checked = useMemo(() => {
     const seen = new Set<string>()
-    return rows.map((r) => {
+    return rows.map((raw) => {
+      const r: CsvRow = { ...raw, school_code: raw.school_code || fileSchool, club_code: raw.club_code || fileClub }
       const problems: string[] = []
       for (const k of REQUIRED) if (!r[k]) problems.push(`${k} missing`)
       const dob = r.dob ? normaliseDob(r.dob) : null
@@ -71,7 +76,7 @@ export default function Register() {
       if (r.primary_event && !EVENTS.includes(r.primary_event.toLowerCase().replace(/\s/g, '') as never)) problems.push('event must be 100m/200m/400m')
       return { row: r, dob, problems }
     })
-  }, [rows, codes])
+  }, [rows, codes, fileSchool, fileClub])
 
   const valid = checked.filter((c) => !c.problems.length)
 
@@ -106,6 +111,7 @@ export default function Register() {
     setCreated((c) => [...c, ...res.created])
     setServerErrors(res.errors)
     void loadBatches()
+    if (autoInvite && res.created.length) void invite(res.created)
     return res.created
   }
 
@@ -116,18 +122,18 @@ export default function Register() {
   }
 
   async function invite(list: Created[]) {
+    const ids = list.filter((c) => c.email || c.phone).map((c) => c.id)
+    if (!ids.length) return
     setInviting(true)
     setInviteError('')
     try {
-      for (let i = 0; i < list.length; i += 20) {
-        const chunk = list.slice(i, i + 20)
-        const out = await sendInvitations(chunk.map((c) => c.id))
+      await inviteMany(ids, (out) =>
         setInvites((m) => {
           const n = { ...m }
           for (const r of out) if (r.athlete_id) n[r.athlete_id] = r
           return n
-        })
-      }
+        }),
+      )
     } catch (e) {
       setInviteError(errorText(e))
     }
@@ -151,6 +157,32 @@ export default function Register() {
         <div className="space-y-6">
           <Card>
             <CardHeader title="1. Upload the CSV" subtitle="Columns: first_name, last_name, dob, sex, email, phone, guardian_name, guardian_phone, school_code, club_code, primary_event" />
+            <div className="mb-4 grid gap-3 md:grid-cols-2">
+              <Field label="School for this file" hint="Used for rows with no school_code">
+                <Select value={fileSchool} onChange={(e) => setFileSchool(e.target.value)}>
+                  <option value="">None / from the file</option>
+                  {orgs.filter((o) => o.type === 'school').map((o) => (
+                    <option key={o.id} value={o.code}>
+                      {o.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Club for this file" hint="Used for rows with no club_code">
+                <Select value={fileClub} onChange={(e) => setFileClub(e.target.value)}>
+                  <option value="">None / from the file</option>
+                  {orgs.filter((o) => o.type === 'club').map((o) => (
+                    <option key={o.id} value={o.code}>
+                      {o.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <label className="mb-4 flex items-center gap-2 text-[15px]">
+              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={autoInvite} onChange={(e) => setAutoInvite(e.target.checked)} />
+              Send invitations (e-mail and SMS) as soon as athletes are registered
+            </label>
             <FileDrop onFile={onFile} />
             {parseError && (
               <div className="mt-4">
@@ -225,7 +257,7 @@ export default function Register() {
             <Card>
               <CardHeader
                 title={`3. ${created.length} athlete${created.length === 1 ? '' : 's'} registered`}
-                subtitle="Send each one an e-mail invitation and an SMS with their athlete ID."
+                subtitle={autoInvite ? 'Invitations go out automatically. Use the button to retry any that failed.' : 'Send each one an e-mail invitation and an SMS with their athlete ID.'}
                 action={
                   <div className="flex flex-wrap gap-2">
                     <Button variant="secondary" onClick={() => downloadCsv('registered_athletes.csv', created.map((c) => ({ athlete_uid: c.uid, name: c.name, email: c.email ?? '', phone: c.phone ?? '' })))}>
@@ -326,7 +358,7 @@ function SingleAthlete({ onCreate }: { onCreate: (row: Record<string, string | n
     e.preventDefault()
     const out = await onCreate(f)
     if (out[0]) {
-      setMsg(`Registered ${out[0].name} as ${out[0].uid}. Send the invitation from the list.`)
+      setMsg(`Registered ${out[0].name} as ${out[0].uid}.`)
       setF(empty)
     } else setMsg('')
   }

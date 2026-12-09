@@ -67,3 +67,10 @@ export function initials(name: string | null | undefined) {
 }
 
 export const currentSeason = () => new Date().getFullYear()
+
+/** Birth-year range for an age group this year (age on 31 Dec). */
+export function birthYearsFor(group: string, year = new Date().getFullYear()) {
+  if (group === 'U12') return { from: year - 11, to: year }
+  const n = Number(group.slice(1))
+  return { from: year - (n - 1), to: year - (n - 1) }
+}

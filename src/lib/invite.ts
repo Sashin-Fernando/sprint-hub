@@ -20,6 +20,20 @@ export async function sendInvitations(athleteIds: string[]): Promise<InviteResul
   return (data?.results ?? []) as InviteResult[]
 }
 
+/**
+ * Invite many athletes, 20 per call to the Edge Function (it accepts up to 50).
+ * `onProgress` is called after each chunk with that chunk's results.
+ */
+export async function inviteMany(athleteIds: string[], onProgress?: (chunk: InviteResult[], done: number) => void): Promise<InviteResult[]> {
+  const all: InviteResult[] = []
+  for (let i = 0; i < athleteIds.length; i += 20) {
+    const out = await sendInvitations(athleteIds.slice(i, i + 20))
+    all.push(...out)
+    onProgress?.(out, Math.min(athleteIds.length, i + 20))
+  }
+  return all
+}
+
 export async function inviteStaff(input: { email: string; full_name: string; role: Role; organisation_id: string | null }) {
   const { data, error } = await supabase.functions.invoke('invite', {
     body: { type: 'staff', ...input, redirect_to: `${window.location.origin}/set-password` },

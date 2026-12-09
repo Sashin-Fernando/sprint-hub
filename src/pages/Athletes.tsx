@@ -4,18 +4,10 @@ import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import { useOrganisations } from '../lib/data'
 import { AGE_GROUPS, type Athlete } from '../lib/types'
-import { ageGroupFor, fmtDate } from '../lib/format'
+import { ageGroupFor, birthYearsFor, fmtDate } from '../lib/format'
 import { AthleteLink, Badge, Button, Card, CardHeader, Empty, Input, PageHeader, Select, Table } from '../components/ui'
 
 const PAGE = 50
-
-/** Birth-year range for an age group this year (age on 31 Dec). */
-function yearsFor(group: string) {
-  const y = new Date().getFullYear()
-  if (group === 'U12') return { from: y - 11, to: y }
-  const n = Number(group.slice(1))
-  return { from: y - (n - 1), to: y - (n - 1) }
-}
 
 export default function Athletes() {
   const { hasRole } = useAuth()
@@ -46,7 +38,7 @@ export default function Athletes() {
         query = o?.type === 'club' ? query.eq('club_id', org) : query.eq('school_id', org)
       }
       if (group) {
-        const { from, to } = yearsFor(group)
+        const { from, to } = birthYearsFor(group)
         query = query.gte('dob', `${from}-01-01`).lte('dob', `${to}-12-31`)
       }
       const { data, count } = await query.range(page * PAGE, page * PAGE + PAGE - 1)
@@ -64,9 +56,14 @@ export default function Athletes() {
         description="One record per athlete. The athlete ID is permanent and is what results sheets use."
         action={
           hasRole('admin', 'data_officer') && (
-            <Link to="/register" className="inline-flex h-11 items-center rounded-full bg-invert px-6 text-invert-ink">
-              Register athletes
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link to={`/invite${org ? `?org=${org}` : ''}`} className="inline-flex h-11 items-center rounded-full bg-surface px-6 hover:bg-sunken">
+                Invite athletes
+              </Link>
+              <Link to="/register" className="inline-flex h-11 items-center rounded-full bg-invert px-6 text-invert-ink">
+                Register athletes
+              </Link>
+            </div>
           )
         }
       />

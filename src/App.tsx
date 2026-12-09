@@ -11,6 +11,7 @@ import Records from './pages/Records'
 import Athletes from './pages/Athletes'
 import AthleteProfile from './pages/AthleteProfile'
 import Register from './pages/Register'
+import Invite from './pages/Invite'
 import Competitions from './pages/Competitions'
 import CompetitionDetail from './pages/CompetitionDetail'
 import ImportResults from './pages/ImportResults'
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="athletes/:uid" element={<AthleteProfile />} />
         <Route path="me" element={<MyProfile />} />
         <Route path="register" element={<RequireRole roles={[...STAFF]}><Register /></RequireRole>} />
+        <Route path="invite" element={<RequireRole roles={[...STAFF]}><Invite /></RequireRole>} />
         <Route path="competitions" element={<Competitions />} />
         <Route path="competitions/:id" element={<CompetitionDetail />} />
         <Route path="results/import" element={<RequireRole roles={[...STAFF]}><ImportResults /></RequireRole>} />

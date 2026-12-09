@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import {
   Building2, ChevronDown, Crosshair, FileUp, Flag, Home, LogOut, Medal, Menu, Moon, School, Search, Sun, Trophy,
-  UserCircle, UserPlus, Users, UsersRound, X,
+  Send, UserCircle, UserPlus, Users, UsersRound, X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
@@ -34,6 +34,7 @@ const NAV: NavGroup[] = [
       { to: '/me', label: 'My profile', icon: UserCircle, roles: ['athlete'] },
       { to: '/athletes', label: 'All athletes', icon: UsersRound },
       { to: '/register', label: 'Register athletes', icon: UserPlus, roles: STAFF },
+      { to: '/invite', label: 'Invite athletes', icon: Send, roles: STAFF },
     ],
   },
   {
@@ -229,6 +230,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/athletes/, 'All athletes'],
   [/^\/me/, 'My profile'],
   [/^\/register/, 'Register athletes'],
+  [/^\/invite/, 'Invite athletes'],
   [/^\/competitions/, 'Competitions'],
   [/^\/results\/import/, 'Import results'],
   [/^\/platforms\/school/, 'Schools'],

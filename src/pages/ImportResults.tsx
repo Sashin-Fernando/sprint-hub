@@ -2,13 +2,31 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Download } from 'lucide-react'
 import { supabase, errorText } from '../lib/supabase'
-import { parseCsv, type CsvRow } from '../lib/csv'
+import { downloadCsv, parseCsv, type CsvRow } from '../lib/csv'
 import { EVENTS, PLATFORM_LABEL, type Competition, type EventCode, type Platform } from '../lib/types'
 import { ageGroupFor, fmtDate, fmtTime, parseTime } from '../lib/format'
-import { Alert, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Table, cx } from '../components/ui'
+import { Alert, AthleteLink, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Table, cx } from '../components/ui'
 import { FileDrop } from '../components/FileDrop'
 
 interface MatchedAthlete { id: string; uid: string; first_name: string; last_name: string; dob: string; sex: 'F' | 'M' }
+interface Existing { athlete_id: string; event: EventCode; round: string; status: string; time_s: number | null }
+interface Summary {
+  added: number
+  updated: number
+  athletes: { uid: string; name: string }[]
+  errors: { row: number; uid: string; error: string }[]
+}
+
+/** "SLA100001", "sla-100001", "100001" -> "SLA-100001" */
+function normaliseUid(v: string | undefined) {
+  const s = (v ?? '').trim().toUpperCase()
+  const m = /^(?:SLA)?[\s-]?(\d{4,})$/.exec(s)
+  return m ? `SLA-${m[1]}` : s
+}
+
+/** Same as Postgres initcap(): "final", "HEAT 2" -> "Final", "Heat 2" */
+const initcap = (s: string) => s.toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase())
+const roundOf = (v: string | undefined) => initcap((v ?? '').trim()) || 'Final'
 
 export default function ImportResults() {
   const [params] = useSearchParams()
@@ -18,9 +36,12 @@ export default function ImportResults() {
   const [file, setFile] = useState('')
   const [rows, setRows] = useState<CsvRow[]>([])
   const [athletes, setAthletes] = useState<Map<string, MatchedAthlete>>(new Map())
+  const [existing, setExisting] = useState<Map<string, Existing>>(new Map())
+  const [sheetEvent, setSheetEvent] = useState('')
+  const [sheetRound, setSheetRound] = useState('')
   const [parseError, setParseError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [summary, setSummary] = useState<{ imported: number; errors: { row: number; uid: string; error: string }[] } | null>(null)
+  const [summary, setSummary] = useState<Summary | null>(null)
 
   const loadComps = async () => {
     const { data } = await supabase.from('competitions').select('*').order('start_date', { ascending: false })
@@ -30,6 +51,22 @@ export default function ImportResults() {
     void loadComps()
   }, [])
 
+  // Results already stored for this meet, so the preview can say "new" or "updates".
+  const loadExisting = async (id: string) => {
+    const map = new Map<string, Existing>()
+    if (id) {
+      for (let from = 0; ; from += 1000) {
+        const { data } = await supabase.from('results').select('athlete_id, event, round, status, time_s').eq('competition_id', id).range(from, from + 999)
+        for (const r of (data as Existing[]) ?? []) map.set(`${r.athlete_id}|${r.event}|${r.round}`, r)
+        if ((data?.length ?? 0) < 1000) break
+      }
+    }
+    setExisting(map)
+  }
+  useEffect(() => {
+    void loadExisting(compId)
+  }, [compId])
+
   const comp = comps.find((c) => c.id === compId)
 
   async function onFile(f: File) {
@@ -37,10 +74,10 @@ export default function ImportResults() {
     setSummary(null)
     try {
       const { rows, headers } = await parseCsv(f)
-      const missing = ['athlete_uid', 'event'].filter((k) => !headers.includes(k))
-      if (missing.length) return setParseError(`Missing column: ${missing.join(', ')}. Download the template to see the expected columns.`)
+      if (!headers.includes('athlete_uid')) return setParseError('Missing column: athlete_uid. Download the template to see the expected columns.')
+      if (!headers.includes('time') && !headers.includes('status')) return setParseError('Missing column: time. Download the template to see the expected columns.')
       // look up every athlete ID in the file
-      const uids = [...new Set(rows.map((r) => (r.athlete_uid ?? '').toUpperCase()).filter(Boolean))]
+      const uids = [...new Set(rows.map((r) => normaliseUid(r.athlete_uid)).filter(Boolean))]
       const found = new Map<string, MatchedAthlete>()
       for (let i = 0; i < uids.length; i += 200) {
         const { data } = await supabase.from('athletes').select('id, uid, first_name, last_name, dob, sex').in('uid', uids.slice(i, i + 200))
@@ -57,30 +94,42 @@ export default function ImportResults() {
   const checked = useMemo(() => {
     const seen = new Set<string>()
     return rows.map((r) => {
-      const uid = (r.athlete_uid ?? '').toUpperCase()
+      const uid = normaliseUid(r.athlete_uid)
       const a = athletes.get(uid)
-      const event = (r.event ?? '').toLowerCase().replace(/\s/g, '') as EventCode
-      const status = (r.status || 'OK').toUpperCase()
+      const event = (r.event || sheetEvent).toLowerCase().replace(/\s/g, '') as EventCode
+      const round = roundOf(r.round || sheetRound)
       const time = parseTime(r.time ?? '')
+      // A blank status with a blank time on a sheet usually means the athlete did not start.
+      const status = (r.status || (time === null && !(r.time ?? '').trim() ? 'DNS' : 'OK')).toUpperCase()
       const wind = r.wind ? Number(r.wind.replace('+', '')) : null
       const problems: string[] = []
       const notes: string[] = []
       if (!a) problems.push(uid ? `no athlete ${uid}` : 'athlete_uid missing')
-      if (!EVENTS.includes(event)) problems.push('event must be 100m/200m/400m')
+      if (!EVENTS.includes(event)) problems.push(event ? 'event must be 100m/200m/400m' : 'event missing (add an event column or choose one above)')
       if (!['OK', 'DNF', 'DNS', 'DQ'].includes(status)) problems.push('status must be OK, DNF, DNS or DQ')
-      if (status === 'OK' && time === null) problems.push('time missing or not valid')
+      if (status === 'OK' && time === null) problems.push('time not valid (use 12.34 or 1:02.34)')
       if (r.wind && Number.isNaN(wind)) problems.push('wind not a number')
-      const key = `${uid}|${event}|${(r.round || 'final').toLowerCase()}`
+      if (r.place && !/^\d+$/.test(r.place)) problems.push('place must be a whole number')
+      const key = `${uid}|${event}|${round}`
       if (seen.has(key)) problems.push('repeated in file')
       seen.add(key)
       if (wind !== null && wind > 2 && event !== '400m') notes.push('wind-assisted: kept, not ranked')
       const group = a && comp ? ageGroupFor(a.dob, Number(comp.start_date.slice(0, 4))) : null
       if (group === 'OPEN') notes.push('over 19: no youth board')
-      return { r, uid, a, event, status, time, wind, group, problems, notes }
+      const prev = a ? existing.get(`${a.id}|${event}|${round}`) : undefined
+      return { r, uid, a, event, round, status, time, wind, group, problems, notes, prev }
     })
-  }, [rows, athletes, comp])
+  }, [rows, athletes, comp, existing, sheetEvent, sheetRound])
 
   const valid = checked.filter((c) => !c.problems.length)
+  const updates = valid.filter((c) => c.prev).length
+
+  function downloadProblems() {
+    downloadCsv(
+      `${file.replace(/\.csv$/i, '')}_problems.csv`,
+      checked.filter((c) => c.problems.length).map((c) => ({ ...c.r, problem: c.problems.join('; ') })),
+    )
+  }
 
   async function doImport() {
     if (!compId) return
@@ -88,18 +137,26 @@ export default function ImportResults() {
     const payload = valid.map((c) => ({
       athlete_uid: c.uid,
       event: c.event,
-      time: c.r.time ?? '',
+      time: c.status === 'OK' ? String(c.time) : '',
       wind: c.wind === null ? '' : String(c.wind),
       place: c.r.place ?? '',
-      round: c.r.round ?? '',
+      round: c.round,
       status: c.status,
     }))
     const { data, error } = await supabase.rpc('import_results', { p_competition: compId, p_rows: payload, p_filename: file })
     setBusy(false)
     if (error) return setParseError(errorText(error))
-    const res = data as { imported: unknown[]; errors: { row: number; uid: string; error: string }[] }
-    setSummary({ imported: res.imported.length, errors: res.errors })
+    const res = data as { imported: { row: number; uid: string }[]; errors: { row: number; uid: string; error: string }[] }
+    const done = res.imported.map((i) => valid[i.row - 1]!).filter(Boolean)
+    const names = new Map(done.map((c) => [c.uid, `${c.a!.first_name} ${c.a!.last_name}`]))
+    setSummary({
+      added: done.filter((c) => !c.prev).length,
+      updated: done.filter((c) => c.prev).length,
+      athletes: [...names].map(([uid, name]) => ({ uid, name })),
+      errors: res.errors,
+    })
     setRows([])
+    void loadExisting(compId)
   }
 
   return (
@@ -144,8 +201,30 @@ export default function ImportResults() {
         </Card>
 
         <Card>
-          <CardHeader title="2. Upload the results CSV" subtitle="Columns: athlete_uid, event, time, wind, place, round, status (OK, DNF, DNS, DQ). Times as 12.34 or 1:02.34." />
-          {compId ? <FileDrop onFile={onFile} /> : <p className="text-muted">Choose a competition first.</p>}
+          <CardHeader
+            title="2. Upload the results sheet"
+            subtitle="Columns: athlete_uid, event, time, wind, place, round, status (OK, DNF, DNS, DQ). Times as 12.34 or 1:02.34. Each row updates the athlete with that ID; uploading a corrected sheet again replaces the earlier times."
+          />
+          {compId ? (
+            <>
+              <div className="mb-4 grid gap-3 md:grid-cols-2">
+                <Field label="Event for this sheet" hint="Used when the sheet has no event column (one sheet per race)">
+                  <Select value={sheetEvent} onChange={(e) => setSheetEvent(e.target.value)}>
+                    <option value="">From the sheet</option>
+                    {EVENTS.map((e) => (
+                      <option key={e}>{e}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Round for this sheet" hint="Used when the sheet has no round column; default Final">
+                  <Input value={sheetRound} onChange={(e) => setSheetRound(e.target.value)} placeholder="e.g. Heat 1, Semi-final, Final" />
+                </Field>
+              </div>
+              <FileDrop onFile={onFile} />
+            </>
+          ) : (
+            <p className="text-muted">Choose a competition first.</p>
+          )}
           {parseError && (
             <div className="mt-4">
               <Alert>{parseError}</Alert>
@@ -157,11 +236,18 @@ export default function ImportResults() {
           <Card>
             <CardHeader
               title={`3. Check ${rows.length} rows from ${file}`}
-              subtitle={`${valid.length} matched and ready · ${rows.length - valid.length} with problems (skipped)`}
+              subtitle={`${valid.length} matched and ready (${valid.length - updates} new, ${updates} updating an earlier result) · ${rows.length - valid.length} with problems (skipped)`}
               action={
-                <Button onClick={() => void doImport()} disabled={busy || !valid.length || !compId}>
-                  {busy ? 'Importing…' : `Import ${valid.length} result${valid.length === 1 ? '' : 's'}`}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {rows.length > valid.length && (
+                    <Button variant="secondary" onClick={downloadProblems}>
+                      <Download className="size-4" /> Problem rows
+                    </Button>
+                  )}
+                  <Button onClick={() => void doImport()} disabled={busy || !valid.length || !compId}>
+                    {busy ? 'Importing…' : `Import ${valid.length} result${valid.length === 1 ? '' : 's'}`}
+                  </Button>
+                </div>
               }
             />
             <Table>
@@ -194,7 +280,15 @@ export default function ImportResults() {
                         <span className="text-bad">{c.problems.join('; ')}</span>
                       ) : (
                         <span className="flex flex-wrap items-center gap-2">
-                          <Badge tone="good">Ready</Badge>
+                          {!c.prev ? (
+                            <Badge tone="good">New</Badge>
+                          ) : c.prev.status === c.status && Number(c.prev.time_s) === c.time ? (
+                            <Badge>Unchanged</Badge>
+                          ) : (
+                            <Badge tone="warn">
+                              Updates {c.prev.status === 'OK' ? fmtTime(c.prev.time_s) : c.prev.status} → {c.status === 'OK' ? fmtTime(c.time) : c.status}
+                            </Badge>
+                          )}
                           {c.notes.map((n) => (
                             <Badge key={n} tone="warn">
                               {n}
@@ -212,7 +306,19 @@ export default function ImportResults() {
 
         {summary && (
           <Card>
-            <CardHeader title={`${summary.imported} result${summary.imported === 1 ? '' : 's'} imported`} subtitle="Leaderboards and athlete profiles are already up to date." />
+            <CardHeader
+              title={`${summary.added + summary.updated} result${summary.added + summary.updated === 1 ? '' : 's'} saved`}
+              subtitle={`${summary.added} new · ${summary.updated} updated · ${summary.athletes.length} athlete profiles, personal bests and leaderboards are already up to date.`}
+            />
+            {summary.athletes.length > 0 && (
+              <div className="mb-4 flex max-h-40 flex-wrap gap-x-4 gap-y-1 overflow-y-auto text-[14px]">
+                {summary.athletes.map((a) => (
+                  <span key={a.uid}>
+                    <AthleteLink uid={a.uid} name={a.name} /> <span className="font-mono text-[12px] text-muted">{a.uid}</span>
+                  </span>
+                ))}
+              </div>
+            )}
             {summary.errors.length > 0 && (
               <Alert>
                 <ul className="list-disc pl-5">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../auth/AuthProvider'
 import { useRecords } from '../lib/data'
 import { EVENTS, type Athlete, type EventCode, type Organisation, type Result, type Sex } from '../lib/types'
 import { ageGroupFor, findRecord, fmtTime } from '../lib/format'
@@ -11,6 +12,7 @@ type Pbs = Partial<Record<EventCode, number>>
 export default function OrganisationDetail() {
   const { code } = useParams()
   const { records } = useRecords()
+  const isStaff = useAuth().hasRole('admin', 'data_officer')
   const [org, setOrg] = useState<Organisation | null>(null)
   const [athletes, setAthletes] = useState<Athlete[]>([])
   const [pbs, setPbs] = useState<Map<string, Pbs>>(new Map())
@@ -75,9 +77,16 @@ export default function OrganisationDetail() {
         title={org.name}
         description={`${[org.district, org.province].filter(Boolean).join(', ')} · ${athletes.length} registered athletes`}
         action={
-          <Link to={`/leaderboards?platform=${org.type}`} className="inline-flex h-11 items-center rounded-full bg-surface px-5 hover:bg-sunken">
-            {org.type === 'club' ? 'Club' : 'School'} leaderboards
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {isStaff && (
+              <Link to={`/invite?org=${org.id}`} className="inline-flex h-11 items-center rounded-full bg-invert px-5 text-invert-ink">
+                Invite or export athletes
+              </Link>
+            )}
+            <Link to={`/leaderboards?platform=${org.type}`} className="inline-flex h-11 items-center rounded-full bg-surface px-5 hover:bg-sunken">
+              {org.type === 'club' ? 'Club' : 'School'} leaderboards
+            </Link>
+          </div>
         }
       />
 
