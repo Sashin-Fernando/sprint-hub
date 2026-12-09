@@ -1,0 +1,4 @@
+first_name,last_name,dob,sex,email,phone,guardian_name,guardian_phone,school_code,club_code,primary_event
+Amaya,Jayawardena,2012-05-14,F,amaya.j@example.lk,+94771234501,Nirmala Jayawardena,+94771234502,LCC,WFAC,100m
+Senath,Kodikara,2010-11-02,M,senath.k@example.lk,+94771234503,,,HMV,KTC,400m
+Thivya,Nadarajah,2013-02-27,F,thivya.n@example.lk,+94771234504,Rajan Nadarajah,+94771234505,SNS,,200m

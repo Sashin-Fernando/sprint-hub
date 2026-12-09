@@ -1,0 +1,54 @@
+# Supabase CLI config for local development (supabase start).
+project_id = "sprint-hub"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+# Local e-mail catcher: open http://127.0.0.1:54324 to read invitation e-mails
+[local_smtp]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/set-password", "http://127.0.0.1:5173/set-password"]
+jwt_expiry = 3600
+# Nobody signs themselves up: athletes and staff are invited.
+enable_signup = false
+
+[auth.email]
+enable_signup = true   # must stay true so invitations can create e-mail accounts
+double_confirm_changes = true
+enable_confirmations = false
+max_frequency = "1s"
+
+[auth.email.template.invite]
+subject = "Your Sprint Hub athlete account"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Your Sprint Hub sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[functions.invite]
+verify_jwt = true

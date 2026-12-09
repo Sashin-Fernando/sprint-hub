@@ -1,0 +1,5 @@
+athlete_uid,event,time,wind,place,round,status
+SLA-100001,100m,12.84,+0.8,1,Final,OK
+SLA-100002,200m,26.10,-0.4,2,Final,OK
+SLA-100003,400m,1:01.45,,3,Final,OK
+SLA-100004,100m,,,,Final,DNS

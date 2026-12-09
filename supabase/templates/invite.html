@@ -1,0 +1,16 @@
+<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;background:#f3f0eb;color:#141110">
+  <div style="background:#ffffff;border-radius:24px;padding:32px">
+    <p style="margin:0 0 24px;font-size:18px"><strong>{{ if .Data.app_name }}{{ .Data.app_name }}{{ else }}Sprint Hub{{ end }}</strong></p>
+    <h1 style="margin:0 0 12px;font-size:28px;font-weight:500;letter-spacing:-0.02em">Hi {{ .Data.full_name }},</h1>
+    <p style="font-size:16px;line-height:1.5">You have been registered on the Sri Lanka youth sprints hub.</p>
+    {{ if .Data.athlete_uid }}
+    <p style="font-size:16px;line-height:1.5">Your permanent athlete ID is</p>
+    <p style="font-family:Menlo,Consolas,monospace;font-size:24px;margin:8px 0 20px;padding:12px 16px;background:#ede6df;border-left:4px solid #e8531f;border-radius:8px">{{ .Data.athlete_uid }}</p>
+    <p style="font-size:15px;line-height:1.5;color:#4a4440">Give this ID to officials at every meet. Your results, personal bests and leaderboard places are kept under it.</p>
+    {{ end }}
+    <p style="margin:28px 0">
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#141110;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:16px">Set your password</a>
+    </p>
+    <p style="font-size:13px;color:#7a726b">If you did not expect this e-mail you can ignore it.</p>
+  </div>
+</div>

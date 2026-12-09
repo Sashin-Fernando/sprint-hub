@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f3f0eb;
+  --surface: #ffffff;
+  --sunken: #ede6df;
+  --line: #e6dfd7;
+  --ink: #141110;
+  --ink-2: #4a4440;
+  --muted: #7a726b;
+  --accent: #e8531f;
+  --accent-soft: #fde4d8;
+  --good: #1f7a45;
+  --good-soft: #e1efdc;
+  --warn: #9a6a00;
+  --warn-soft: #f8efc9;
+  --bad: #b42318;
+  --bad-soft: #fbe2df;
+  --invert: #141110;
+  --invert-ink: #ffffff;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #121010;
+  --surface: #1c1917;
+  --sunken: #2a2523;
+  --line: #342e2b;
+  --ink: #f3f0eb;
+  --ink-2: #d6cfc8;
+  --muted: #a39b94;
+  --accent: #f0703f;
+  --accent-soft: #3b2218;
+  --good: #6cc48d;
+  --good-soft: #1c3124;
+  --warn: #e7b949;
+  --warn-soft: #3a3016;
+  --bad: #f08a80;
+  --bad-soft: #3e1e1b;
+  --invert: #f3f0eb;
+  --invert-ink: #141110;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-invert: var(--invert);
+  --color-invert-ink: var(--invert-ink);
+  --font-sans: "Inter", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-card: 28px;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.display { letter-spacing: -0.045em; line-height: 1; font-weight: 400; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* thin scrollbars like the reference */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

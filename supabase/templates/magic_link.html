@@ -1,0 +1,10 @@
+<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px;background:#f3f0eb;color:#141110">
+  <div style="background:#ffffff;border-radius:24px;padding:32px">
+    <p style="margin:0 0 24px;font-size:18px"><strong>Sprint Hub</strong></p>
+    <h1 style="margin:0 0 12px;font-size:26px;font-weight:500">Your sign-in link</h1>
+    {{ if .Data.athlete_uid }}<p style="font-size:16px">Athlete ID: <span style="font-family:Menlo,Consolas,monospace">{{ .Data.athlete_uid }}</span></p>{{ end }}
+    <p style="margin:28px 0">
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#141110;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:16px">Sign in and set your password</a>
+    </p>
+  </div>
+</div>
